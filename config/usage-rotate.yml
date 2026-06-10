@@ -1,0 +1,7 @@
+# Usage log rotation settings.
+# Paths may be absolute or relative to the working directory.
+log_dir: ./logs
+archive_dir: ./archive
+file_pattern: usage-*.log
+retention_count: 12
+dry_run: false
