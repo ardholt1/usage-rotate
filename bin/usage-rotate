@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo_root=$(cd -- "$script_dir/.." && pwd)
+# shellcheck source=../lib/rotate.sh
+source "$repo_root/lib/rotate.sh"
+
+usage() {
+  cat <<'USAGE'
+Rotate monthly token usage logs into gzip archives.
+
+Usage: usage-rotate [options]
+
+Options:
+  --config PATH       YAML config file (default: config/usage-rotate.yml)
+  --month YYYY-MM     Rotate logs up to this month (default: previous month)
+  --log-dir PATH      Override log_dir from config
+  --archive-dir PATH  Override archive_dir from config
+  --dry-run           Print actions without changing files
+  --help              Show this help
+USAGE
+}
+
+config_path="$repo_root/config/usage-rotate.yml"
+month=""
+log_dir_override=""
+archive_dir_override=""
+dry_run_override=""
+
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --config)
+      [ "$#" -ge 2 ] || { printf 'missing value for --config\n' >&2; exit 2; }
+      config_path=$2
+      shift 2
+      ;;
+    --month)
+      [ "$#" -ge 2 ] || { printf 'missing value for --month\n' >&2; exit 2; }
+      month=$2
+      shift 2
+      ;;
+    --log-dir)
+      [ "$#" -ge 2 ] || { printf 'missing value for --log-dir\n' >&2; exit 2; }
+      log_dir_override=$2
+      shift 2
+      ;;
+    --archive-dir)
+      [ "$#" -ge 2 ] || { printf 'missing value for --archive-dir\n' >&2; exit 2; }
+      archive_dir_override=$2
+      shift 2
+      ;;
+    --dry-run)
+      dry_run_override=true
+      shift
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'unknown option: %s\n' "$1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+[ -f "$config_path" ] || { printf 'config not found: %s\n' "$config_path" >&2; exit 2; }
+
+log_dir=$(config_get log_dir "$config_path" || true)
+archive_dir=$(config_get archive_dir "$config_path" || true)
+file_pattern=$(config_get file_pattern "$config_path" || true)
+retention_count=$(config_get retention_count "$config_path" || true)
+dry_run_config=$(config_get dry_run "$config_path" || true)
+
+log_dir=${log_dir_override:-${log_dir:-./logs}}
+archive_dir=${archive_dir_override:-${archive_dir:-./archive}}
+file_pattern=${file_pattern:-usage-*.log}
+retention_count=${retention_count:-12}
+
+if [ -z "$month" ]; then
+  month=$(previous_month)
+fi
+if ! is_month "$month"; then
+  printf 'invalid month: %s\n' "$month" >&2
+  exit 2
+fi
+if ! is_count "$retention_count"; then
+  printf 'invalid retention_count: %s\n' "$retention_count" >&2
+  exit 2
+fi
+if [ -n "$dry_run_override" ]; then
+  dry_run=$dry_run_override
+else
+  dry_run=$(config_bool "${dry_run_config:-false}")
+fi
+
+rotate_usage_logs "$log_dir" "$archive_dir" "$month" "$retention_count" "$dry_run" "$file_pattern"
