@@ -9,7 +9,8 @@ month and leaves later files untouched.
 Archives are sorted lexicographically by filename. Because the month suffix
 uses zero-padded `YYYY-MM`, this ordering matches chronological order. The
 retention count applies after rotation, so a single run can archive old logs
-and prune excess archives.
+and prune excess archives. If an archive already exists, the source log is
+kept and counted as skipped rather than overwritten.
 
 ## Failure handling
 
